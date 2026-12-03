@@ -1,0 +1,7 @@
+# Fichiers du Mac
+.DS_Store
+
+# Cache Python
+__pycache__/
+*.pyc
+.venv/

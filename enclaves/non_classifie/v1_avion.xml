@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<avion version="1" niveau="non_classifie">
+  <radar conso_kw="3"/>
+  <moteur masse_kg="1800"/>
+  <reservoir capacite_l="5000"/>
+</avion>

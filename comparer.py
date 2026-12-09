@@ -1,56 +1,72 @@
 """
-ÉTAPE 5 - COMPARER
-« Je donne 2 fichiers (secret + public). L'outil me rend la liste des
-valeurs publiques qui ne sont pas égales aux valeurs secrètes. »
+ÉTAPES 5 + 6 - COMPARER
+Compare un fichier avec une référence (ex : la version 1 d'un niveau plus haut)
+et renvoie les INCOHÉRENCES (valeurs différentes).
+
+Règle de sécurité : on ne compare QUE les infos autorisées au niveau du fichier.
+Les deux valeurs affichées sont donc de ce niveau : aucune fuite dans le rapport.
 Lancer : python3 comparer.py
 """
 
-from lxml import etree
+from niveaux import carte_des_niveaux, niveau_du_fichier
+from parser import charger_xml, probleme
 
 
-def comparer(chemin_secret, chemin_public):
-    """Compare un XML public avec le XML secret et renvoie la liste des incohérences."""
+def valeurs_egales(a, b):
+    """Compare deux valeurs : comme des nombres si possible ("3" == "3.0"), sinon comme du texte."""
+    try:
+        return float(a) == float(b)
+    except ValueError:
+        return a == b
+
+
+def comparer(chemin_fichier, chemin_reference, niveau_lecteur):
+    """Renvoie la liste des incohérences entre un fichier et sa référence."""
+    # charger_xml applique no read up sur LES DEUX fichiers
+    racine = charger_xml(chemin_fichier, niveau_lecteur).getroot()
+    racine_reference = charger_xml(chemin_reference, niveau_lecteur).getroot()
+    niveau_fichier = niveau_du_fichier(chemin_fichier)
+    carte = carte_des_niveaux()
     incoherences = []
 
-    # 5.2 - Charger les 2 fichiers et prendre leur racine (<avion>)
-    racine_secret = etree.parse(chemin_secret).getroot()
-    racine_public = etree.parse(chemin_public).getroot()
+    # Parcourir chaque élément du fichier : radar, moteur, reservoir
+    for element in racine:
+        if not isinstance(element.tag, str):
+            continue  # commentaire XML
 
-    # 5.3 - Parcourir chaque élément public : radar, moteur, reservoir
-    for element in racine_public:
-
-        # 5.4 - Trouver le "jumeau" : le même élément dans le secret
-        jumeau = racine_secret.find(element.tag)
+        # Trouver le "jumeau" dans la référence
+        jumeau = racine_reference.find(element.tag)
         if jumeau is None:
-            continue  # l'élément n'existe pas dans le secret : rien à comparer
+            continue
 
-        # 5.5 - Parcourir chaque attribut public (nom + valeur)
-        for nom, valeur_public in element.attrib.items():
+        # Parcourir chaque attribut (nom + valeur)
+        for nom, valeur in element.attrib.items():
+            niveau_info = carte.get((element.tag, nom))
+            if niveau_info is None or niveau_info > niveau_fichier:
+                continue  # info interdite : signalée par le parser, et jamais affichée ici
 
-            # 5.6 - Comparer avec la même valeur dans le secret
-            valeur_secret = jumeau.get(nom)
-            if valeur_secret is None:
-                continue  # attribut absent du secret : ce n'est pas une incohérence
+            valeur_reference = jumeau.get(nom)
+            if valeur_reference is None:
+                continue
 
-            # float() : pour que "3" et "3.0" soient vus comme le même nombre
-            if float(valeur_public) != float(valeur_secret):
-                incoherences.append(
-                    f"INCOHÉRENCE {element.tag}.{nom} : public={valeur_public}, secret={valeur_secret}"
-                )
+            if not valeurs_egales(valeur, valeur_reference):
+                incoherences.append(probleme(
+                    "INCOHERENCE", element.tag, nom, niveau_info, niveau_fichier,
+                    f"valeur={valeur}, référence={valeur_reference}",
+                ))
 
     return incoherences
 
 
-# ---------- 5.7 - Tester les 4 fichiers publics ----------
+# ---------- Démo : chaque fichier v2 comparé à la référence très secrète ----------
 if __name__ == "__main__":
-    fichiers_publics = [
-        "v2_public_ok.xml",
-        "v2_public_incoherent.xml",
-        "v2_public_fuite.xml",
-        "v2_public_mixte.xml",
-    ]
-    for nom in fichiers_publics:
-        resultat = comparer("xml/v1_secret.xml", "xml/" + nom)
-        print(f"=== {nom} : {len(resultat)} incohérence(s) ===")
-        for ligne in resultat:
-            print("   ", ligne)
+    from niveaux import DOSSIER_ENCLAVES, fichiers_visibles
+
+    reference = DOSSIER_ENCLAVES / "tres_secret" / "v1_avion.xml"
+    for fichier in fichiers_visibles(2):
+        if fichier.name.startswith("v1"):
+            continue
+        resultat = comparer(fichier, reference, 2)
+        print(f"=== {fichier.parent.name}/{fichier.name} : {len(resultat)} incohérence(s) ===")
+        for p in resultat:
+            print(f"    {p['element']}.{p['attribut']} : {p['detail']}")

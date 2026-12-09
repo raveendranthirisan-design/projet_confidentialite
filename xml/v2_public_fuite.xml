@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- VERSION 2 - NIVEAU PUBLIC : celle du sous-traitant. -->
-<avion version="2" niveau="public">
-  <radar portee_km="400" conso_kw="3"/>
-  <moteur masse_kg="1800"/>
-  <reservoir capacite_l="5000"/>
-</avion>

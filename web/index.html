@@ -4,72 +4,77 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Registre des enclaves</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-niveau="0">
 
-  <div class="bandeau" role="status" aria-live="polite">
-    <span class="bandeau-niveau" id="bandeau-niveau">Non classifié</span>
-    <span class="bandeau-qui" id="bandeau-qui">Session : —</span>
-  </div>
+  <div class="classif" id="classif-haut">NON CLASSIFIÉ</div>
 
-  <header class="entete">
-    <h1>Registre des enclaves</h1>
-    <p>Contrôle de confidentialité multi-niveaux — modèle Bell-LaPadula</p>
+  <header class="barre-outils">
+    <span class="appli">Registre des enclaves</span>
+
+    <label class="outil">
+      <span>Utilisateur</span>
+      <select id="utilisateur"></select>
+    </label>
+
+    <label class="outil">
+      <span>Référence</span>
+      <select id="reference"></select>
+    </label>
+
+    <div class="boutons">
+      <button type="button" id="btn-analyser" class="principal" disabled>Analyser</button>
+      <button type="button" id="btn-vues" disabled>Comparer les vues</button>
+      <button type="button" id="btn-propager" disabled>Propager</button>
+    </div>
   </header>
 
-  <main class="poste">
+  <div class="espace">
+    <nav class="explorateur" aria-label="Enclaves">
+      <div class="titre-panneau">Explorateur</div>
+      <ul class="arbre" id="arbre"></ul>
+    </nav>
 
-    <section class="col col-habilitation" aria-labelledby="t-habilitation">
-      <h2 id="t-habilitation">Qui consulte ?</h2>
-      <div class="badges" id="badges" role="radiogroup" aria-labelledby="t-habilitation"></div>
-      <dl class="regles">
-        <div>
-          <dt>No read up</dt>
-          <dd>On ne lit pas au-dessus de son habilitation.</dd>
+    <main class="centre">
+      <section class="editeur" aria-label="Fichier">
+        <div class="onglet-fichier" id="onglet-fichier">Aucun fichier ouvert</div>
+        <div class="code" id="code">
+          <p class="indication">Sélectionnez un fichier dans l’explorateur.</p>
         </div>
-        <div>
-          <dt>No write down</dt>
-          <dd>Une information ne descend jamais d’un niveau.</dd>
+      </section>
+
+      <section class="panneau" aria-label="Résultats">
+        <div class="onglets" role="tablist">
+          <button type="button" role="tab" id="tab-problemes" aria-selected="true" aria-controls="vue-problemes">
+            Problèmes <span class="compteur" id="compteur">0</span>
+          </button>
+          <button type="button" role="tab" id="tab-vues" aria-selected="false" aria-controls="vue-vues">Vues par habilitation</button>
         </div>
-      </dl>
-    </section>
 
-    <section class="col col-archives" aria-labelledby="t-archives">
-      <h2 id="t-archives">Archives</h2>
-      <div class="tiroirs" id="tiroirs"></div>
+        <div class="contenu-panneau" id="vue-problemes" role="tabpanel" aria-labelledby="tab-problemes">
+          <table class="problemes">
+            <thead>
+              <tr><th scope="col">Type</th><th scope="col">Emplacement</th><th scope="col">Message</th><th scope="col">Ligne</th></tr>
+            </thead>
+            <tbody id="problemes"></tbody>
+          </table>
+        </div>
 
-      <label class="champ" for="reference">
-        <span>Comparer avec</span>
-        <select id="reference"></select>
-      </label>
+        <div class="contenu-panneau" id="vue-vues" role="tabpanel" aria-labelledby="tab-vues" hidden>
+          <div class="vues" id="vues"></div>
+        </div>
+      </section>
+    </main>
+  </div>
 
-      <div class="actions">
-        <button type="button" class="btn btn-principal" id="btn-analyser" disabled>Analyser la pièce</button>
-        <button type="button" class="btn" id="btn-regards" disabled>Les trois regards</button>
-        <button type="button" class="btn" id="btn-propager" disabled>Propager vers le bas</button>
-      </div>
-    </section>
+  <footer class="etat">
+    <span id="etat-utilisateur">—</span>
+    <span id="etat-fichier">—</span>
+    <span id="etat-resultat"></span>
+  </footer>
 
-    <section class="col col-dossier" aria-labelledby="t-piece">
-      <div class="piece-tete">
-        <h2 id="t-piece">Pièce</h2>
-        <span class="tampon tampon-piece" id="tampon-piece" hidden></span>
-      </div>
-      <div class="document" id="document">
-        <p class="vide">Choisissez une pièce dans les archives.</p>
-      </div>
-
-      <h2 class="t-pv">Procès-verbal</h2>
-      <ol class="pv" id="pv" aria-live="polite"></ol>
-
-      <div class="regards" id="regards" hidden></div>
-    </section>
-
-  </main>
+  <div class="classif" id="classif-bas">NON CLASSIFIÉ</div>
 
   <script src="/static/app.js"></script>
 </body>

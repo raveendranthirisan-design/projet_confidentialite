@@ -259,6 +259,10 @@ XML et la validation XSD. Il est découpé en modules (figure~\ref{fig:archi}).
   \item \texttt{rapport.py} : formulation des messages selon le niveau du lecteur.
   \item \texttt{ihm.py} : interface graphique (Tkinter) ; le lecteur choisit son identité
         et ne voit que les fichiers autorisés.
+  \item \texttt{web.py} : interface web (Flask), utilisée pour la démonstration. Le serveur
+        applique lui aussi \emph{no read up} : les enclaves verrouillées n'envoient aucun nom
+        de fichier, et un fichier interdit et un fichier inexistant reçoivent la même réponse,
+        afin que le serveur ne révèle pas l'existence d'un fichier.
 \end{itemize}
 
 % ------------------------------------------------------------------
@@ -303,9 +307,11 @@ secret        & \texttt{v2\_avion\_fuite}      & 1 & 0 \\
         information secrète.
   \item \textbf{Propagation.} Les vues générées sont identiques aux références et ne
         contiennent aucun commentaire.
-  \item \textbf{Tests automatiques.} 23 tests couvrent ces propriétés et sont relancés à
-        chaque modification (intégration continue). Pour vérifier leur pertinence, nous
-        avons volontairement désactivé la règle \emph{no read up} : 4 tests échouent.
+  \item \textbf{Tests automatiques.} 33 tests couvrent ces propriétés, y compris l'API web,
+        et sont relancés à chaque modification (intégration continue). Pour vérifier leur
+        pertinence, nous avons volontairement désactivé la règle \emph{no read up} dans le
+        moteur : 4 tests échouent ; ceux de l'interface web restent verts, car le serveur
+        filtre lui aussi les fichiers (défense en profondeur).
   \item \textbf{Performance.} L'analyse d'un fichier avec comparaison prend environ
         0{,}3~ms en moyenne (objectif fixé : moins de 50~ms).
 \end{itemize}

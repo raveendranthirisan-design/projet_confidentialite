@@ -43,7 +43,9 @@ Un outil qui applique le modèle de sécurité **Bell-LaPadula** sur des fichier
 ├── comparer.py          incohérences entre un fichier et sa référence
 ├── propager.py          fabrique les versions des niveaux inférieurs
 ├── rapport.py           rapport adapté au niveau de la personne
-├── ihm.py               interface graphique
+├── ihm.py               interface graphique (Tkinter)
+├── web.py               interface web (Flask) — utilisée pour la démo
+├── web/                 page web : index.html, style.css, app.js
 ├── tests/               tests automatiques
 ├── docs/                support de mi-parcours
 ├── article/             article de recherche (LaTeX / Overleaf)
@@ -59,7 +61,8 @@ pip install -r requirements.txt
 ## Utilisation
 
 ```bash
-python3 ihm.py                     # l'interface graphique
+python3 web.py                     # l'interface web → ouvrir http://127.0.0.1:5050
+python3 ihm.py                     # l'interface graphique (fenêtre)
 python3 rapport.py                 # démo : un même fichier vu par les 3 personnes
 python3 rapport.py "Sous-traitant" enclaves/non_classifie/v2_avion_mixte.xml enclaves/non_classifie/v1_avion.xml
 python3 parser.py                  # fuites et erreurs de forme de tous les fichiers
@@ -87,6 +90,7 @@ python3 niveaux.py                 # niveau de chaque info, déduit des moules
 python3 -m unittest discover -s tests -v
 ```
 
-23 tests : règles Bell-LaPadula, fuites, incohérences, absence de fuite dans le rapport,
-propagation, interface, performance (objectif < 50 ms par analyse).
+33 tests : règles Bell-LaPadula, fuites, incohérences, absence de fuite dans le rapport,
+propagation, interface graphique, API web (fichier interdit et fichier inexistant
+donnent la même réponse, chemins détournés refusés), performance (objectif < 50 ms par analyse).
 Ils sont relancés automatiquement par GitHub à chaque envoi (onglet *Actions*).

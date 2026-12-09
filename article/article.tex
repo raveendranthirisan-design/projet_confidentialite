@@ -1,0 +1,428 @@
+% Article - Initiation à la recherche (ESIEE-IT, 5e année)
+% À compiler sur Overleaf avec pdfLaTeX.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{babel}
+\usepackage{hyperref}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!45!black},
+  stringstyle=\color{red!60!black},
+  frame=single,
+  columns=fullflexible,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {É}{{\'E}}1 {ê}{{\^e}}1 {ç}{{\c{c}}}1
+}
+
+\title{Gestion de la confidentialité dans la conception de systèmes complexes :\\
+       un vérificateur multi-niveaux fondé sur Bell-LaPadula}
+% TODO : compléter les noms des membres du groupe et de l'encadrant
+\author{Thirisan \textsc{Raveendran} \and Yacine \textsc{(nom à compléter)}\\[4pt]
+        \small ESIEE-IT --- 5\textsuperscript{e} année --- Initiation à la recherche}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Dans l'ingénierie système basée sur les modèles, un même modèle est partagé par des
+intervenants qui n'ont pas tous le même niveau d'habilitation. À chaque itération de
+conception, deux risques apparaissent : la \emph{fuite} d'une information vers un niveau
+trop bas, et l'\emph{incohérence} entre les versions des différents niveaux. Nous proposons
+un outil qui applique le modèle de Bell-LaPadula à des modèles XML répartis en trois
+enclaves (non classifié, secret, très secret). Le niveau de chaque information est déduit
+automatiquement des schémas XSD de chaque niveau, sans étiquetage manuel. L'outil contrôle
+l'accès (\emph{no read up}), détecte les fuites (\emph{no write down}) et les incohérences,
+propage les modifications vers les niveaux inférieurs, et produit un rapport qui ne révèle
+jamais une information au-dessus de l'habilitation de son lecteur. Sur notre jeu de test,
+toutes les erreurs injectées sont détectées, sans faux positif, en moins d'une milliseconde
+par fichier.
+\end{abstract}
+
+\noindent\textbf{Mots-clés :} confidentialité, Bell-LaPadula, MBSE, XML Schema,
+contrôle d'accès multi-niveaux, conception itérative.
+
+% ------------------------------------------------------------------
+\section{Introduction}
+
+La conception de systèmes complexes (aéronautique, spatial, défense, automobile) mobilise
+de nombreux intervenants : architectes, ingénieurs, experts sécurité, sous-traitants. Les
+démarches traditionnelles reposent sur un grand nombre de documents, gérés en versions
+parallèles, qu'il faut synchroniser en permanence. L'ingénierie système basée sur les modèles
+(MBSE) propose de remplacer ces documents par un modèle unique partagé, par exemple avec
+des outils comme Capella~\cite{capella}. Ce passage apporte cohérence et notification des
+changements, mais pose une question nouvelle : comment partager \emph{un} modèle entre des
+personnes qui n'ont pas le droit de tout voir ?
+
+Le problème est aggravé par les cycles de développement itératifs. Dans un cycle en V, le
+système est conçu une fois et la protection du secret est plus simple. Dans un cycle
+itératif, le modèle est remanié à chaque tour : une modification d'une information secrète
+doit être répercutée dans les vues des autres niveaux, sans fuite et sans incohérence.
+
+Cet article présente un outil qui répond à ce problème sur un cas d'étude simplifié
+(un avion décrit en XML), en s'appuyant sur le modèle de sécurité de Bell-LaPadula.
+
+% ------------------------------------------------------------------
+\section{État de l'art}
+
+\paragraph{Bell-LaPadula.} Le modèle de Bell et LaPadula~\cite{blp73,blp76} formalise la
+confidentialité multi-niveaux. Sujets et objets reçoivent un niveau. Deux règles s'appliquent :
+la \emph{simple security property} (\og no read up \fg{}) interdit à un sujet de lire un
+objet de niveau supérieur ; la \emph{$\star$-property} (\og no write down \fg{}) lui interdit
+d'écrire dans un objet de niveau inférieur, ce qui empêche une information de descendre,
+même par erreur.
+
+\paragraph{Biba.} Le modèle de Biba~\cite{biba77} est le dual de Bell-LaPadula pour
+l'intégrité : pas de lecture vers le bas, pas d'écriture vers le haut. Il protège la
+fiabilité des données plutôt que leur secret.
+
+\paragraph{MBSE et métamodèles.} Un métamodèle décrit la structure des modèles qui
+l'instancient. Pour les fichiers XML, ce rôle est tenu par XML Schema (XSD)~\cite{xsd}.
+Le métamodèle MBCA~\cite{nouar21} et les travaux sur la modélisation de bout en bout de
+Galileo seconde génération~\cite{morlet} illustrent l'usage du MBSE dans des contextes
+industriels sensibles, et l'INCOSE recommande le passage d'une ingénierie fondée sur les
+documents à une ingénierie fondée sur les modèles~\cite{incose}.
+
+\paragraph{Solution étudiée en cours.} La solution présentée en cours combine une séparation
+du modèle en \emph{enclaves} avec contrôle d'accès et l'application des règles de
+Bell-LaPadula, puis un outil d'analyse de fichiers XML/XMI comparés à leurs descriptions
+XSD pour détecter les incohérences entre deux itérations.
+
+% ------------------------------------------------------------------
+\section{Problématique}
+
+Nous cherchons à répondre aux questions suivantes :
+\begin{enumerate}
+  \item Comment garantir qu'une personne ne lit que les informations de son niveau ou
+        en dessous ?
+  \item Comment détecter automatiquement qu'une information trop secrète est apparue dans
+        une version de niveau inférieur ?
+  \item Comment détecter les incohérences entre les versions des différents niveaux, puis
+        les corriger automatiquement ?
+  \item Comment produire un rapport d'erreurs qui ne crée pas lui-même une fuite ?
+\end{enumerate}
+La solution doit respecter la grille de critères du cours : confidentialité, intégrité et
+cohérence ; absence de fuite ; confidentialité du stockage ; absence d'étiquetage manuel ;
+compatibilité avec un cycle itératif ; généricité ; intégration aux outils existants.
+
+% ------------------------------------------------------------------
+\section{Solution proposée}
+
+\subsection{Niveaux, enclaves et moules}
+
+Nous définissons trois niveaux : \emph{non classifié} (0), \emph{secret} (1) et
+\emph{très secret} (2). Chaque niveau dispose :
+\begin{itemize}
+  \item d'une \textbf{enclave}, c'est-à-dire un espace de stockage dédié (un dossier) ;
+        le niveau d'un fichier est celui de son enclave, et il est donc connu \emph{sans
+        ouvrir le fichier} ;
+  \item d'un \textbf{moule XSD}, qui décrit les informations autorisées à ce niveau.
+\end{itemize}
+Les vues sont cumulatives : la vue secrète contient la vue non classifiée et la poussée du
+moteur ; la vue très secrète y ajoute la portée du radar (tableau~\ref{tab:niveaux}).
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+Personne & Habilitation & Informations visibles \\
+\midrule
+Sous-traitant & Non classifié & consommation radar, masse moteur, capacité réservoir \\
+Ingénieur     & Secret        & \dots{} + poussée du moteur \\
+Chef défense  & Très secret   & \dots{} + portée du radar \\
+\bottomrule
+\end{tabular}
+\caption{Niveaux du cas d'étude.}
+\label{tab:niveaux}
+\end{table}
+
+\subsection{Niveau de chaque information, sans étiquetage manuel}
+
+Le niveau d'une information est défini comme \emph{le plus bas niveau dont le moule
+l'autorise}. L'outil parcourt les trois XSD, du plus bas au plus haut, et construit une
+carte (élément, attribut) $\rightarrow$ niveau. Par exemple, \texttt{radar.conso\_kw}
+apparaît dès le moule non classifié (niveau 0), tandis que \texttt{radar.portee\_km}
+n'apparaît que dans le moule très secret (niveau 2). Une information absente de tous les
+moules est \emph{inconnue}. Aucun élément du modèle n'est étiqueté à la main : modifier
+un moule suffit à reclasser une information.
+
+\subsection{Règles appliquées}
+
+\begin{lstlisting}
+def peut_lire(niveau_sujet, niveau_objet):
+    return niveau_sujet >= niveau_objet      # no read up
+
+def peut_ecrire(niveau_sujet, niveau_objet):
+    return niveau_sujet <= niveau_objet      # no write down
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{No read up.} Tous les accès aux fichiers passent par une fonction unique
+        qui vérifie \texttt{peut\_lire} \emph{avant} la lecture. L'interface ne liste que
+        les fichiers autorisés.
+  \item \textbf{No write down.} Une information de niveau $n$ trouvée dans un fichier de
+        niveau $p < n$ est une \emph{fuite}.
+  \item \textbf{Cohérence.} Un fichier est comparé à une référence (version précédente,
+        ou version d'un niveau supérieur). Seules les informations autorisées au niveau du
+        fichier sont comparées : les deux valeurs affichées sont donc de ce niveau.
+  \item \textbf{Forme.} Le fichier est validé par le moule de son niveau, après retrait
+        des informations interdites, afin que les messages du validateur ne citent jamais
+        une information interdite.
+\end{itemize}
+
+\subsection{Rapport adapté au lecteur}
+
+Un rapport d'erreurs peut lui-même devenir un canal de fuite : dire au sous-traitant
+\og \texttt{portee\_km} est une information très secrète \fg{} lui apprend qu'elle existe
+et son niveau. Nous adaptons donc chaque message au niveau du lecteur : une fuite d'un
+niveau supérieur à celui du lecteur est affichée \emph{exactement} comme une information
+inventée (\og cette information n'a pas sa place dans ce fichier \fg{}), et aucune valeur
+d'information interdite n'est jamais affichée. Le tableau~\ref{tab:rapport} montre un même
+fichier vu par les trois personnes.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+Lecteur & \texttt{radar.portee\_km} & \texttt{moteur.poussee\_kn} \\
+\midrule
+Sous-traitant & non autorisé (neutre) & non autorisé (neutre) \\
+Ingénieur     & non autorisé (neutre) & FUITE : secret dans non classifié \\
+Chef défense  & FUITE : très secret dans non classifié & FUITE : secret dans non classifié \\
+\bottomrule
+\end{tabular}
+\caption{Rapport du fichier non classifié contenant deux fuites, selon le lecteur.}
+\label{tab:rapport}
+\end{table}
+
+\subsection{Propagation vers les niveaux inférieurs}
+
+Pour reporter automatiquement une modification, l'outil fabrique la vue d'un niveau
+inférieur à partir d'une vue supérieure : il retire toute information dont le niveau
+dépasse le niveau cible, supprime les commentaires XML (qui peuvent contenir du texte
+sensible), puis valide le résultat avec le moule du niveau cible avant de l'écrire. Ce
+traitement écrit vers le bas : il joue le rôle d'un \emph{sujet de confiance}, au sens
+des critères d'évaluation des systèmes de confiance~\cite{tcsec}, dont la sûreté repose
+sur ce filtrage et sur la validation finale.
+
+% ------------------------------------------------------------------
+\section{Implémentation}
+
+L'outil est écrit en Python avec la bibliothèque lxml~\cite{lxml}, qui fournit l'analyse
+XML et la validation XSD. Il est découpé en modules (figure~\ref{fig:archi}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[box/.style={draw, rounded corners, align=center, font=\small,
+                                minimum width=2.7cm, minimum height=0.9cm}]
+  \node[box, fill=orange!15] (xsd) at (0,1.4)  {Moules XSD\\(3 niveaux)};
+  \node[box, fill=orange!15] (enc) at (0,-0.4) {Enclaves XML\\(3 dossiers)};
+  \node[box, fill=blue!10]   (niv) at (4,1.4)  {\texttt{niveaux.py}\\règles + carte};
+  \node[box, fill=blue!10]   (par) at (4,-0.4) {\texttt{parser.py}\\fuites, forme};
+  \node[box, fill=blue!10]   (cmp) at (4,-2.2) {\texttt{comparer.py}\\incohérences};
+  \node[box, fill=blue!10]   (pro) at (8,1.4)  {\texttt{propager.py}\\vues inférieures};
+  \node[box, fill=green!12]  (rap) at (8,-0.9) {\texttt{rapport.py}\\filtré par lecteur};
+  \node[box, fill=green!12]  (ihm) at (11.6,-0.9) {\texttt{ihm.py}\\interface};
+  \draw[->] (xsd) -- (niv);
+  \draw[->] (enc) -- (par);
+  \draw[->] (niv) -- (par);
+  \draw[->] (par) -- (cmp);
+  \draw[->] (niv) -- (pro);
+  \draw[->] (par) -- (rap);
+  \draw[->] (cmp) -- (rap);
+  \draw[->] (rap) -- (ihm);
+\end{tikzpicture}
+\caption{Architecture de l'outil.}
+\label{fig:archi}
+\end{figure}
+
+\begin{itemize}
+  \item \texttt{niveaux.py} : niveaux, personnes, règles de Bell-LaPadula, niveau d'un
+        fichier (son enclave) et carte des niveaux déduite des moules.
+  \item \texttt{parser.py} : point d'entrée unique de lecture (contrôle \emph{no read up}),
+        détection des fuites, des informations inconnues et des erreurs de forme.
+  \item \texttt{comparer.py} : détection des incohérences entre un fichier et sa référence.
+  \item \texttt{propager.py} : génération des vues des niveaux inférieurs.
+  \item \texttt{rapport.py} : formulation des messages selon le niveau du lecteur.
+  \item \texttt{ihm.py} : interface graphique (Tkinter) ; le lecteur choisit son identité
+        et ne voit que les fichiers autorisés.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Expérimentation}
+
+\subsection{Jeu de test}
+
+À partir d'une version de référence très secrète, l'outil a généré les références secrète
+et non classifiée. Nous avons ensuite écrit huit fichiers de deuxième itération contenant
+des erreurs injectées volontairement (tableau~\ref{tab:resultats}).
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llcc}
+\toprule
+Enclave & Fichier & Fuites / inconnus & Incohérences \\
+\midrule
+non classifié & \texttt{v2\_avion\_ok}         & 0 & 0 \\
+non classifié & \texttt{v2\_avion\_incoherent} & 0 & 2 \\
+non classifié & \texttt{v2\_avion\_fuite}      & 2 & 0 \\
+non classifié & \texttt{v2\_avion\_mixte}      & 1 & 1 \\
+non classifié & \texttt{v2\_avion\_forme}      & 1 (+ 1 forme) & 1 \\
+secret        & \texttt{v2\_avion\_ok}         & 0 & 0 \\
+secret        & \texttt{v2\_avion\_incoherent} & 0 & 1 \\
+secret        & \texttt{v2\_avion\_fuite}      & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Erreurs détectées (comparaison avec la référence du même niveau).}
+\label{tab:resultats}
+\end{table}
+
+\subsection{Résultats}
+
+\begin{itemize}
+  \item \textbf{Détection.} Les 5 fuites ou informations inconnues, l'erreur de forme et
+        les 5 incohérences injectées sont détectées ; aucun faux positif sur les fichiers
+        corrects.
+  \item \textbf{Contrôle d'accès.} Toute tentative de lecture vers le haut est refusée,
+        avec un message qui ne révèle pas le niveau du fichier.
+  \item \textbf{Rapport.} Pour chaque fichier et chaque lecteur, le rapport ne contient ni
+        le nom d'un niveau supérieur à l'habilitation du lecteur, ni la valeur d'une
+        information secrète.
+  \item \textbf{Propagation.} Les vues générées sont identiques aux références et ne
+        contiennent aucun commentaire.
+  \item \textbf{Tests automatiques.} 23 tests couvrent ces propriétés et sont relancés à
+        chaque modification (intégration continue). Pour vérifier leur pertinence, nous
+        avons volontairement désactivé la règle \emph{no read up} : 4 tests échouent.
+  \item \textbf{Performance.} L'analyse d'un fichier avec comparaison prend environ
+        0{,}3~ms en moyenne (objectif fixé : moins de 50~ms).
+\end{itemize}
+
+\subsection{Évaluation selon la grille du cours}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{p{4.6cm}cp{8.4cm}}
+\toprule
+Critère & Atteint & Comment \\
+\midrule
+Confidentialité, intégrité, cohérence & $\checkmark$ & no read up, no write down, comparaison des valeurs \\
+Absence de fuite        & $\checkmark$ & rapport filtré, commentaires supprimés, valeurs interdites jamais affichées \\
+Confidentialité du stockage & partiel & enclaves séparées, mais pas de chiffrement au repos \\
+Pas d'étiquetage manuel & $\checkmark$ & niveaux déduits des moules XSD \\
+Cycle itératif          & $\checkmark$ & comparaison itération $n+1$ / $n$, propagation automatique \\
+Généricité              & partiel & tout XML décrit par des XSD, mais structure à un seul niveau d'imbrication \\
+Intégration aux outils  & partiel & les modèles Capella sont en XML (XMI), non testé \\
+\bottomrule
+\end{tabular}
+\caption{Évaluation de la solution.}
+\end{table}
+
+% ------------------------------------------------------------------
+\section{Limites}
+
+\begin{itemize}
+  \item \textbf{Canaux d'inférence.} Dans notre cas d'étude, la consommation du radar
+        (non classifiée) dépend de sa portée (très secrète) : un sous-traitant qui voit la
+        consommation augmenter peut en déduire que la portée a changé. Bell-LaPadula ne
+        traite pas ces canaux cachés~\cite{tcsec}.
+  \item \textbf{Sujet de confiance.} La propagation écrit vers le bas ; sa sûreté repose
+        entièrement sur le filtrage et la validation par le moule.
+  \item \textbf{Stockage.} Les enclaves sont des dossiers : leur protection dépend des
+        droits du système de fichiers. Un chiffrement par enclave serait nécessaire.
+  \item \textbf{Structure.} La comparaison suppose des éléments de nom unique, directement
+        sous la racine ; les modèles réels sont profondément imbriqués.
+  \item \textbf{Granularité.} Les niveaux sont totalement ordonnés ; Bell-LaPadula prévoit
+        aussi des catégories (\og besoin d'en connaître \fg{}), non gérées ici.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Conclusion et perspectives}
+
+Nous avons proposé et réalisé un outil qui applique Bell-LaPadula à des modèles XML
+répartis en trois enclaves. Il contrôle les accès, détecte les fuites et les incohérences,
+propage les modifications vers les niveaux inférieurs et produit des rapports qui ne
+créent pas eux-mêmes de fuite. Le niveau de chaque information est déduit des moules XSD,
+sans étiquetage manuel.
+
+Les perspectives sont : l'application à des fichiers XMI issus de Capella et à des
+structures imbriquées ; l'ajout de catégories de besoin d'en connaître ; le chiffrement
+de chaque enclave ; l'ajout de règles d'intégrité inspirées de Biba ; et la vérification
+formelle des règles, par exemple par model checking de propriétés de logique
+temporelle~\cite{pnueli77}.
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{blp73}
+D.~E. Bell et L.~J. LaPadula.
+\newblock \emph{Secure Computer Systems: Mathematical Foundations}.
+\newblock Rapport technique MTR-2547, MITRE Corporation, 1973.
+
+\bibitem{blp76}
+D.~E. Bell et L.~J. LaPadula.
+\newblock \emph{Secure Computer System: Unified Exposition and Multics Interpretation}.
+\newblock Rapport technique MTR-2997, MITRE Corporation, 1976.
+
+\bibitem{biba77}
+K.~J. Biba.
+\newblock \emph{Integrity Considerations for Secure Computer Systems}.
+\newblock Rapport technique MTR-3153, MITRE Corporation, 1977.
+
+\bibitem{tcsec}
+Department of Defense.
+\newblock \emph{Trusted Computer System Evaluation Criteria} (\og Orange Book \fg{}).
+\newblock DoD 5200.28-STD, 1985.
+
+\bibitem{xsd}
+W3C.
+\newblock \emph{XML Schema Part 1: Structures, Second Edition}.
+\newblock Recommandation W3C, 2004.
+
+\bibitem{nouar21}
+Nouar et al.
+\newblock Métamodèle MBCA.
+\newblock \emph{IEEE International Requirements Engineering Conference (RE'21)}, 2021.
+\newblock \textit{(Titre complet à compléter.)}
+
+\bibitem{morlet}
+Morlet et al.
+\newblock \emph{Embarking to end-to-end system modelling for Galileo second generation}.
+\newblock \textit{(Conférence et année à compléter.)}
+
+\bibitem{incose}
+INCOSE.
+\newblock Recommandation prospective sur le passage d'une ingénierie fondée sur les
+documents à une ingénierie fondée sur les modèles.
+\newblock \textit{(Référence exacte à compléter.)}
+
+\bibitem{capella}
+Eclipse Capella.
+\newblock Outil open source de MBSE.
+\newblock \url{https://mbse-capella.org}
+
+\bibitem{lxml}
+lxml.
+\newblock Bibliothèque Python de traitement XML.
+\newblock \url{https://lxml.de}
+
+\bibitem{pnueli77}
+A.~Pnueli.
+\newblock The temporal logic of programs.
+\newblock In \emph{18th Annual Symposium on Foundations of Computer Science}, pages 46--57, 1977.
+
+\end{thebibliography}
+
+\end{document}

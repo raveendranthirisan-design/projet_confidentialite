@@ -1,0 +1,240 @@
+% Présentation - Initiation à la recherche (ESIEE-IT, 5e année)
+% À compiler sur Overleaf avec pdfLaTeX.
+\documentclass[11pt,aspectratio=169]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{babel}
+
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\setbeamertemplate{navigation symbols}{}
+
+\title[Confidentialité multi-niveaux]{Gestion de la confidentialité\\en conception système}
+\subtitle{Un vérificateur multi-niveaux fondé sur Bell-LaPadula}
+% TODO : compléter les noms du groupe
+\author[Raveendran et al.]{Thirisan \textsc{Raveendran} \and Yacine \textsc{(nom)}}
+\institute{ESIEE-IT --- Initiation à la recherche}
+\date{Décembre 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Le problème}
+  \begin{itemize}
+    \item Un avion, un satellite\dots{} : \textbf{un seul modèle partagé} par beaucoup de monde
+    \item Mais \textbf{personne n'a le droit de tout voir}
+    \item Et le modèle change à \textbf{chaque itération}
+  \end{itemize}
+  \vspace{0.4cm}
+  \begin{center}
+  \begin{tabular}{ll}
+    \toprule
+    Risque & Exemple \\
+    \midrule
+    \textbf{Fuite} & la portée du radar (très secret) chez le sous-traitant \\
+    \textbf{Incohérence} & conso du radar : 3 kW côté secret, 2 kW côté public \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Bell-LaPadula en deux règles}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \begin{block}{No read up}
+        On ne lit pas un niveau \textbf{plus secret} que le sien.
+      \end{block}
+      \begin{block}{No write down}
+        Une info ne descend pas vers un niveau \textbf{moins secret}.
+      \end{block}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \begin{tikzpicture}[n/.style={draw, rounded corners, minimum width=3cm, minimum height=0.8cm}]
+        \node[n, fill=red!20]    (ts) at (0,2.2) {Très secret};
+        \node[n, fill=orange!20] (s)  at (0,1.1) {Secret};
+        \node[n, fill=green!20]  (nc) at (0,0)   {Non classifié};
+        \draw[->, thick, red]   (-2,1.3) -- (-2,2.2) node[midway, left] {lire $\times$};
+        \draw[->, thick, red]   (2,0.9) -- (2,0) node[midway, right] {écrire $\times$};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Notre solution : 3 niveaux, 3 enclaves, 3 moules}
+  \begin{center}
+  \begin{tabular}{lll}
+    \toprule
+    Personne & Habilitation & Voit \\
+    \midrule
+    Sous-traitant & Non classifié & conso radar, masse moteur, réservoir \\
+    Ingénieur & Secret & \dots{} + poussée du moteur \\
+    Chef défense & Très secret & \dots{} + portée du radar \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.3cm}
+  \begin{itemize}
+    \item \textbf{Enclave} = un dossier par niveau : niveau connu \textbf{sans ouvrir} le fichier
+    \item \textbf{Moule XSD} = ce qui est autorisé à chaque niveau
+    \item Niveau de chaque info \textbf{déduit des moules} : aucun étiquetage manuel
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Ce que fait l'outil}
+  \begin{enumerate}
+    \item \textbf{Contrôle d'accès} : n'ouvre que les fichiers autorisés (no read up)
+    \item \textbf{Fuites} : info trop secrète dans un fichier (no write down)
+    \item \textbf{Forme} : validation par le moule du niveau
+    \item \textbf{Incohérences} : comparaison avec une référence
+    \item \textbf{Propagation} : refait automatiquement les versions des niveaux inférieurs
+    \item \textbf{Rapport} adapté à la personne qui le lit
+  \end{enumerate}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Le piège : le rapport peut fuir}
+  Dire au sous-traitant \og portee\_km est très secret \fg{}\\
+  $\rightarrow$ il apprend que l'info \textbf{existe} et son \textbf{niveau}.
+  \vspace{0.4cm}
+  \begin{center}
+  \small
+  \begin{tabular}{lll}
+    \toprule
+    Lecteur & radar.portee\_km & moteur.poussee\_kn \\
+    \midrule
+    Sous-traitant & non autorisé (neutre) & non autorisé (neutre) \\
+    Ingénieur & non autorisé (neutre) & FUITE (secret) \\
+    Chef défense & FUITE (très secret) & FUITE (secret) \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.3cm}
+  Une fuite au-dessus du lecteur = \textbf{même message} qu'une info inventée.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Architecture}
+  \centering
+  \begin{tikzpicture}[box/.style={draw, rounded corners, align=center, font=\small,
+                                  minimum width=2.6cm, minimum height=0.9cm}]
+    \node[box, fill=orange!15] (xsd) at (0,1.4)  {Moules XSD};
+    \node[box, fill=orange!15] (enc) at (0,-0.4) {Enclaves XML};
+    \node[box, fill=blue!10]   (niv) at (3.6,1.4)  {niveaux.py};
+    \node[box, fill=blue!10]   (par) at (3.6,-0.4) {parser.py};
+    \node[box, fill=blue!10]   (cmp) at (3.6,-2.2) {comparer.py};
+    \node[box, fill=blue!10]   (pro) at (7.2,1.4)  {propager.py};
+    \node[box, fill=green!12]  (rap) at (7.2,-0.9) {rapport.py};
+    \node[box, fill=green!12]  (ihm) at (10.4,-0.9) {ihm.py};
+    \draw[->] (xsd) -- (niv);
+    \draw[->] (enc) -- (par);
+    \draw[->] (niv) -- (par);
+    \draw[->] (par) -- (cmp);
+    \draw[->] (niv) -- (pro);
+    \draw[->] (par) -- (rap);
+    \draw[->] (cmp) -- (rap);
+    \draw[->] (rap) -- (ihm);
+  \end{tikzpicture}
+  \vspace{0.3cm}
+
+  Python + lxml --- interface Tkinter --- 23 tests automatiques
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Démo}
+  \begin{center}
+    \Large\textbf{Démonstration en direct}
+  \end{center}
+  \begin{enumerate}
+    \item Le niveau de chaque info, déduit des moules
+    \item Un même fichier vu par les 3 personnes
+    \item L'interface : le sous-traitant ne voit que ses fichiers
+    \item Les incohérences et la propagation
+  \end{enumerate}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Résultats}
+  \begin{itemize}
+    \item 8 fichiers de test avec erreurs cachées
+    \item \textbf{100\,\%} des erreurs trouvées : 5 fuites ou inconnus, 1 erreur de forme,
+          5 incohérences --- \textbf{0 faux positif}
+    \item Aucun rapport ne révèle un niveau ou une valeur au-dessus du lecteur
+    \item \textbf{23 tests} automatiques, relancés à chaque envoi sur GitHub
+    \item Règle no read up désactivée volontairement $\rightarrow$ 4 tests échouent
+    \item Environ \textbf{0,3 ms} par analyse (objectif : moins de 50 ms)
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Évaluation selon la grille du cours}
+  \begin{center}
+  \small
+  \begin{tabular}{lcl}
+    \toprule
+    Critère & Atteint & Comment \\
+    \midrule
+    Confidentialité, intégrité, cohérence & $\checkmark$ & règles BLP + comparaison \\
+    Absence de fuite & $\checkmark$ & rapport filtré, commentaires retirés \\
+    Confidentialité du stockage & partiel & enclaves, sans chiffrement \\
+    Pas d'étiquetage manuel & $\checkmark$ & niveaux déduits des XSD \\
+    Cycle itératif & $\checkmark$ & comparaison $n$ / $n+1$, propagation \\
+    Généricité & partiel & tout XML + XSD, structure simple \\
+    Intégration aux outils & partiel & XMI de Capella non testé \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Limites et perspectives}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Limites}
+      \begin{itemize}
+        \item Canaux d'inférence : la conso trahit la portée
+        \item La propagation est un \og sujet de confiance \fg{}
+        \item Enclaves non chiffrées
+        \item Structure XML simple
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Perspectives}
+      \begin{itemize}
+        \item Modèles XMI de Capella
+        \item Catégories \og besoin d'en connaître \fg{}
+        \item Chiffrement par enclave
+        \item Règles d'intégrité (Biba)
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Conclusion}
+  \begin{itemize}
+    \item Un outil qui applique \textbf{Bell-LaPadula} à des modèles XML à 3 niveaux
+    \item Il \textbf{détecte} fuites et incohérences, \textbf{propage} les modifications
+    \item Ses rapports \textbf{ne créent pas de fuite}
+    \item Aucun étiquetage manuel : tout vient des moules
+  \end{itemize}
+  \vspace{0.6cm}
+  \begin{center}
+    \Large Merci --- questions ?
+  \end{center}
+\end{frame}
+
+\end{document}
